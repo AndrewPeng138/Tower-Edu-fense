@@ -7,7 +7,7 @@ import java.io.*;
 import java.lang.Thread;
 import java.util.*;
 import java.util.List;
-import java.util.Timer;
+import javax.swing.Timer;
 
 public class GameView extends JPanel {
     private Image backgroundImage;
@@ -23,6 +23,8 @@ public class GameView extends JPanel {
     private JLabel feedbackLabel;
     private JLabel countdownLabel;  // Countdown/cool-down timer display
     private JLabel moneyLabel;  // Label to display the user's points/money
+    private JLabel healthLabel;  // Label to display the user's remaining health
+    private JLabel waveLabel;  // Label to display the current wave
     private String currentQuestion;
 
     private Timer coolDownTimer;
@@ -99,6 +101,8 @@ public class GameView extends JPanel {
 
     private int userHealth= 100;
 
+    private boolean gameOver = false;  // True once the game is won, lost, or left
+
 
     public GameView(String backgroundImagePath, Questions questions, String mapType) throws UnsupportedAudioFileException, LineUnavailableException, IOException {
         this.questions = questions;
@@ -107,7 +111,7 @@ public class GameView extends JPanel {
         this.locations = new MapModel(mapType).getLocations();  // Initialize the map (locations)
         this.enemyPath = new ArrayList<>();
         this.mapType = mapType;
-        BGMUSIC_Player.setVolume(0.8f);
+        BGMUSIC_Player.setVolume(WelcomeScreenView.getMusicVolume());
         BGMUSIC_Player.play();
 
         // Set up the JFrame first
@@ -127,7 +131,10 @@ public class GameView extends JPanel {
         button.setBorderPainted(false);
         button.setFocusPainted(false);
         button.addActionListener(e -> {
-            new WorldMapView();  // Open WorldMapView when button is clicked
+            // Only ask for confirmation while the game is still being played
+            if (gameOver || confirmLeaveGame()) {
+                returnToWorldMap();  // Open WorldMapView when button is clicked
+            }
         });
 
         button.setBounds(560, 750, 250, 150);
@@ -249,11 +256,24 @@ public class GameView extends JPanel {
         moneyLabel.setFont(new Font("Arial", Font.PLAIN, 20));  // Slightly larger font for the amount of money
         add(moneyLabel);
 
+        // Health label
+        healthLabel = new JLabel("Health: " + userHealth);
+        healthLabel.setBounds(1120, 500, 250, 40);
+        healthLabel.setForeground(Color.WHITE);
+        healthLabel.setFont(new Font("Arial", Font.BOLD, 24));
+        add(healthLabel);
+
+        // Wave label
+        waveLabel = new JLabel("Wave: " + currentWave + " / " + TOTAL_WAVES);
+        waveLabel.setBounds(1120, 540, 250, 40);
+        waveLabel.setForeground(Color.WHITE);
+        waveLabel.setFont(new Font("Arial", Font.BOLD, 24));
+        add(waveLabel);
+
         // Create tower buttons
         createTowerButtons();
         updateTowerButtons();
         displayQuestion(currentQuestion);
-        //loadPoints();
 
     }
 
@@ -389,6 +409,8 @@ public class GameView extends JPanel {
             //System.out.println(userHealth);
             mapPanel.repaint();
         }
+        enemies.removeIf(enemy -> enemy.hasReachedExit());  // Towers shouldn't shoot at enemies that escaped
+        healthLabel.setText("Health: " + Math.max(userHealth, 0));
     }
 
 
@@ -398,7 +420,6 @@ public class GameView extends JPanel {
         {
             points -= selectedTowerCost;  // Deduct the cost
             updateMoneyLabel();  // Update the money label
-            savePoints();
 
             // Create a Tower object based on the selected tower
             Tower tower = new Tower(selectedTower, getTowerImagePath(selectedTower));
@@ -412,6 +433,7 @@ public class GameView extends JPanel {
                     cannons.add(cannonTower);
                     System.out.println("Cannon Tower Created at position " + cannonTower.getxLoc() + ","+ cannonTower.getyLoc());
                     System.out.println("Cannons.size() is " + cannons.size());
+                    break;
                 case "Boat Tower":
                     Boat boatTower = new Boat(towerLocation.x, towerLocation.y);
                     boats.add(boatTower);
@@ -582,26 +604,17 @@ public class GameView extends JPanel {
     // Method to update the money label
     private void updateMoneyLabel() {
         moneyLabel.setText(String.valueOf(points)); //Update label with current points
-        savePoints();
     }
     // Method to update the user's points and refresh the money label
     private void updatePoints(int amount) {
         points += amount;  // Add the specified amount to the current points
         updateTowerButtons();  // Update button states
-        savePoints();  // Save points after updating
         updateMoneyLabel();
     }
 
-    // Method to save points to a file
-    private void savePoints() {
-        try (FileWriter writer = new FileWriter("pdfs/points.txt")) {
-            writer.write(String.valueOf(points));
-        } catch (IOException e) {
-            e.printStackTrace();
-        }
-    }
-
     private Timer enemySpawnTimer;
+    private Timer nextWaveTimer;
+    private static final int TOTAL_WAVES = 20;
     private int currentWave = 1;
     private  ArrayList<EnemyModel> waveList = new ArrayList<EnemyModel>();
     private Wave incomingWave;
@@ -617,18 +630,13 @@ public class GameView extends JPanel {
         int entranceRow = mapModel.getEntranceRow() * mapPanel.getWidth() / mapPanel.locations[0].length;
         int entranceCol = mapModel.getEntranceCol() * mapPanel.getHeight() / mapPanel.locations.length;
 
-        if (currentWave > 19) {
-            System.out.println("All waves completed!");
-            checkForVictory();
-            return;
-        }
+        waveLabel.setText("Wave: " + currentWave + " / " + TOTAL_WAVES);
 
-        enemySpawnTimer = new Timer();
-        enemySpawnTimer.scheduleAtFixedRate(new TimerTask() {
+        enemySpawnTimer = new Timer(100, new ActionListener() {
             private int enemyIndex = 0;
 
             @Override
-            public void run() {
+            public void actionPerformed(ActionEvent e) {
                 if (enemyIndex < waveList.size()) {
                     EnemyModel enemy = waveList.get(enemyIndex);
                     enemy.setCurrentRow(entranceRow);
@@ -636,27 +644,27 @@ public class GameView extends JPanel {
                     enemies.add(enemy);
                     enemyIndex++;
                 } else {
-                    // Once the wave is finished, cancel the enemy spawn timer
-                    enemySpawnTimer.cancel();
+                    // Once the wave is finished, stop the enemy spawn timer
+                    enemySpawnTimer.stop();
                     System.out.println("Wave " + currentWave + " finished");
                     currentWave++;
 
                     // Trigger a 10-second delay before the next wave starts
-                    if (currentWave <= 20) {
-                        new Timer().schedule(new TimerTask() {
-                            @Override
-                            public void run() {
-                                // Show wave notification and start the next wave after the 10-second delay
-                                System.out.println("Next wave starting!");
-                                Wave nextWave = new Wave(currentWave, mapModel, entranceRow, entranceCol);
-                                waveList = nextWave.getWave();
-                                spawnEnemies();  // Start the next wave
-                            }
-                        }, 10000);  // 10-second delay before the next wave starts
+                    if (currentWave <= TOTAL_WAVES) {
+                        nextWaveTimer = new Timer(10000, event -> {
+                            // Show wave notification and start the next wave after the 10-second delay
+                            System.out.println("Next wave starting!");
+                            Wave nextWave = new Wave(currentWave, mapModel, entranceRow, entranceCol);
+                            waveList = nextWave.getWave();
+                            spawnEnemies();  // Start the next wave
+                        });
+                        nextWaveTimer.setRepeats(false);
+                        nextWaveTimer.start();
                     }
                 }
             }
-        }, 100, 100);  // 2-second delay between enemy spawns within a wave
+        });
+        enemySpawnTimer.start();
     }
 
 
@@ -664,20 +672,13 @@ public class GameView extends JPanel {
     // Start the game loop timer for continuous updates
     public void startGameLoop() {
         System.out.println("Game loop starting...");
-        if (gameLoopTimer == null) {
-            System.out.println("Creating new Timer");
-            gameLoopTimer = new Timer();
-        }
         setFirstWave();
         // Call the method to spawn enemies once the game starts
         spawnEnemies();
 
-        gameLoopTimer.scheduleAtFixedRate(new TimerTask() {
-            @Override
-            public void run() {
-                updateGame();
-            }
-        }, 500, 100); // run every 100ms, i.e. 10 times per second
+        gameLoopTimer = new Timer(100, e -> updateGame());  // run every 100ms, i.e. 10 times per second
+        gameLoopTimer.setInitialDelay(500);
+        gameLoopTimer.start();
     }
 
     public void updateGame() {
@@ -685,6 +686,9 @@ public class GameView extends JPanel {
             System.err.println("MapModel is not initialized");
             return;
         }
+
+        // Move each enemy based on the tile map logic, before the towers aim at them
+        moveAllEnemies();
 
         // Update all cannons
         for (Cannon cannon : cannons) {
@@ -744,13 +748,11 @@ public class GameView extends JPanel {
         mapPanel.setBUGM3LT3Rs(bUGM3LT3Rs);
         mapPanel.setBoats(boats);
 
-        // Move each enemy based on the tile map logic
-        moveAllEnemies();
-
         // Force the screen to refresh and redraw the projectiles
         revalidate();
         repaint();
         checkForLoss();
+        checkForVictory();
     }
 
 
@@ -758,23 +760,6 @@ public class GameView extends JPanel {
     protected void paintComponent(Graphics g) {
         super.paintComponent(g);
         g.drawImage(backgroundImage, 0, 0, getWidth(), getHeight(), this);
-
-        // Determine tile size based on the panel dimensions
-
-        int tileWidth = mapPanel.getWidth() / mapModel.getLocations()[0].length;
-        int tileHeight = mapPanel.getHeight() / mapModel.getLocations().length;
-
-        if (enemies != null) {
-             for (EnemyModel enemy : enemies) {
-                // Convert map coordinates to screen coordinates
-                int screenX = enemy.getCurrentCol() * tileWidth;
-                int screenY = enemy.getCurrentRow() * tileHeight;
-                enemy.draw(g, screenX, screenY, tileWidth, tileHeight);
-            }
-        }
-        else {
-            System.out.println("Enemies list is null in paintComponent");
-        }
     }
 
     private void checkAnswer() throws UnsupportedAudioFileException, LineUnavailableException, IOException {
@@ -831,22 +816,20 @@ public class GameView extends JPanel {
         // Disable input during cool down
         answerField.setEnabled(false);
 
-        coolDownTimer = new Timer();
-        coolDownTimer.scheduleAtFixedRate(new TimerTask() {
-            @Override
-            public void run() {
-                if (coolDownSeconds > 0) {
-                    countdownLabel.setText("Wait for " + coolDownSeconds + " seconds...");
-                    coolDownSeconds--;
-                } else {
-                    // After the cool-down ends, switch to the next question
-                    countdownLabel.setText("");
-                    coolDownTimer.cancel();
-                    moveToNextQuestion();  // Switch to the next question only after the cool-down
-                    answerField.setEnabled(true);  // Re-enable input after the cool-down
-                }
+        coolDownTimer = new Timer(1000, e -> {
+            if (coolDownSeconds > 0) {
+                countdownLabel.setText("Wait for " + coolDownSeconds + " seconds...");
+                coolDownSeconds--;
+            } else {
+                // After the cool-down ends, switch to the next question
+                countdownLabel.setText("");
+                coolDownTimer.stop();
+                moveToNextQuestion();  // Switch to the next question only after the cool-down
+                answerField.setEnabled(true);  // Re-enable input after the cool-down
             }
-        }, 0, 1000);  // Execute every 1 second
+        });  // Execute every 1 second
+        coolDownTimer.setInitialDelay(0);
+        coolDownTimer.start();
     }
 
 
@@ -856,8 +839,41 @@ public class GameView extends JPanel {
     }
 
 
+    // Method to stop the enemies and waves once the game is won, lost, or left
+    private void endGame() {
+        gameOver = true;
+        enemySpawnTimer.stop();
+        gameLoopTimer.stop();
+        if (nextWaveTimer != null) {
+            nextWaveTimer.stop();
+        }
+    }
+
+    // Method to ask the player if they really want to leave the current game
+    private boolean confirmLeaveGame() {
+        int choice = JOptionPane.showConfirmDialog(this, "Are you sure you want to go back to the world map?", "Are you sure?", JOptionPane.YES_NO_OPTION);
+        return choice == JOptionPane.YES_OPTION;
+    }
+
+    // Method to end the game and go back to the map screen
+    private void returnToWorldMap() {
+        endGame();
+        if (coolDownTimer != null) {
+            coolDownTimer.stop();
+        }
+        BGMUSIC_Player.stop();
+        new WorldMapView();
+        JFrame currentFrame = (JFrame) SwingUtilities.getWindowAncestor(this);
+        currentFrame.dispose();  // Close the current game window (and any popup on top of it)
+    }
+
+
     public void checkForVictory() {
+        // The player wins once every wave has spawned and no enemies are left
+        if (!gameOver && currentWave > TOTAL_WAVES && enemies.isEmpty()) {
+            endGame();
             showVictoryPopup();
+        }
     }
 
     private void showVictoryPopup() {
@@ -869,23 +885,19 @@ public class GameView extends JPanel {
         // Add the button that redirects to the map screen
         JButton backButton = new JButton("Return to Map");
         backButton.addActionListener(e -> {
-            // Close the current game window and go to the map screen
-            new WorldMapView();
-            JFrame currentFrame = (JFrame) SwingUtilities.getWindowAncestor(panel);
-            currentFrame.dispose();  // Close the current game window
+            returnToWorldMap();  // Close the current game window and go to the map screen
         });
 
         panel.add(backButton, BorderLayout.SOUTH);
 
         // Show the popup
-        JOptionPane.showMessageDialog(null, panel, "Victory", JOptionPane.PLAIN_MESSAGE);
+        JOptionPane.showMessageDialog(this, panel, "Victory", JOptionPane.PLAIN_MESSAGE);
     }
 
 
     public void checkForLoss() {
-        if(userHealth <= 0){
-            enemySpawnTimer.cancel();
-            gameLoopTimer.cancel();
+        if(!gameOver && userHealth <= 0){
+            endGame();
             showLossPopup();
         }
     }
@@ -899,16 +911,13 @@ public class GameView extends JPanel {
         // Add the button to go back to the map screen
         JButton backButton = new JButton("Return to World Map");
         backButton.addActionListener(e -> {
-            // Close the current game window and go to the map screen
-            new WorldMapView();
-            JFrame currentFrame = (JFrame) SwingUtilities.getWindowAncestor(panel);
-            currentFrame.dispose();  // Close the current game window
+            returnToWorldMap();  // Close the current game window and go to the map screen
         });
 
         panel.add(backButton, BorderLayout.SOUTH);
 
         // Show the popup
-        JOptionPane.showMessageDialog(null, panel, "Game Over", JOptionPane.PLAIN_MESSAGE);
+        JOptionPane.showMessageDialog(this, panel, "Game Over", JOptionPane.PLAIN_MESSAGE);
     }
 
 

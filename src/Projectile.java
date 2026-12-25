@@ -30,30 +30,30 @@ public class Projectile {
     }
 
     public void move() {
-        // If the target is null or dead, aim towards the entrance tile
-        int targetX, targetY;
-
-        if (theTarget == null || !theTarget.isAlive()) {
-            // Aim towards entrance if no valid target
-            targetX = entranceX;
-            targetY = entranceY;
-        } else {
-            // Otherwise, aim at the target
-            targetX = theTarget.getPixelX();
-            targetY = theTarget.getPixelY();
+        // If the target is dead or has escaped, the projectile disappears
+        if (theTarget == null || !theTarget.isAlive() || theTarget.hasReachedExit()) {
+            active = false;
+            return;
         }
+
+        int targetX = theTarget.getPixelX();
+        int targetY = theTarget.getPixelY();
 
         int dx = targetX - currentX;
         int dy = targetY - currentY;
 
         // Normalize movement
         double distance = Math.sqrt(dx * dx + dy * dy);
-        if (distance > 0) {
+        if (distance > speed) {
             currentX += (dx / distance) * speed;  // Update X position
             currentY += (dy / distance) * speed;  // Update Y position
+        } else {
+            // Stop on the target instead of flying past it
+            currentX = targetX;
+            currentY = targetY;
         }
 
-        // Check if the projectile has reached the target or entrance
+        // Check if the projectile has reached the target
         if (hasHitTarget(targetX, targetY)) {
             hitTarget();
         }
