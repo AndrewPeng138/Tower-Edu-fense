@@ -1,5 +1,4 @@
 import java.sql.Connection;
-import java.sql.DriverManager;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -20,15 +19,6 @@ public abstract class Questions {
     /** Random object used for selecting questions randomly. */
     private Random random = new Random();
 
-    /** Database URL for the connection. */
-    private static final String DB_URL = "jdbc:mysql://localhost:1521/OwenDB";
-
-    /** Database username for the connection. */
-    private static final String USER = "o_mcgann";
-
-    /** Database password for the connection. */
-    private static final String PASS = "Changeme_00";
-
     /**
      * Constructs a Questions object for a specific category.
      * Initializes the question map and loads questions from the database based on the provided category.
@@ -45,6 +35,7 @@ public abstract class Questions {
      * Populates the questionMap with question-answer pairs.
      *
      * @param category The category for which to load questions.
+     * @throws IllegalStateException If the database can't be read. The player is also shown a message.
      */
     protected void loadQuestionsFromDatabase(String category) {
         String query = "SELECT q.id, q.question, a.answer " +
@@ -53,7 +44,7 @@ public abstract class Questions {
                 "JOIN Answers a ON q.id = a.question_id " +
                 "WHERE c.name = ?";
 
-        try (Connection conn = DriverManager.getConnection(DB_URL, USER, PASS);
+        try (Connection conn = Database.getConnection();
              PreparedStatement stmt = conn.prepareStatement(query)) {
 
             stmt.setString(1, category);
@@ -66,7 +57,8 @@ public abstract class Questions {
             }
             rs.close();
         } catch (SQLException e) {
-            e.printStackTrace();
+            Database.showError(e);
+            throw new IllegalStateException("Could not load the " + category + " questions", e);
         }
     }
 
@@ -116,7 +108,7 @@ public abstract class Questions {
                 "JOIN Categories c ON q.category_id = c.id " +
                 "WHERE c.name = ?";
 
-        try (Connection conn = DriverManager.getConnection(DB_URL, USER, PASS);
+        try (Connection conn = Database.getConnection();
              PreparedStatement stmt = conn.prepareStatement(query)) {
 
             stmt.setString(1, category);
@@ -143,7 +135,7 @@ public abstract class Questions {
     public void logPlayerAnswer(int sessionId, int questionId, boolean isCorrect) {
         String query = "INSERT INTO PlayerAnswers (session_id, question_id, is_correct) VALUES (?, ?, ?)";
 
-        try (Connection conn = DriverManager.getConnection(DB_URL, USER, PASS);
+        try (Connection conn = Database.getConnection();
              PreparedStatement stmt = conn.prepareStatement(query)) {
 
             stmt.setInt(1, sessionId);
@@ -166,7 +158,7 @@ public abstract class Questions {
         int questionId = -1;
         String query = "SELECT id FROM Questions WHERE question = ?";
 
-        try (Connection conn = DriverManager.getConnection(DB_URL, USER, PASS);
+        try (Connection conn = Database.getConnection();
              PreparedStatement stmt = conn.prepareStatement(query)) {
 
             stmt.setString(1, question);

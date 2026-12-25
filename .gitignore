@@ -1,0 +1,7 @@
+# Local game database, created on first launch
+tower_edufense.db
+tower_edufense.db-*
+
+# Build output
+target/
+out/
