@@ -9,7 +9,7 @@ public class Boat extends TowerProperties implements TowerModelI {
     private int xLoc;
     private int yLoc;
     private long lastFiredTime;  // Keep track of the last time the mortar fired
-    private long fireCooldown = 1000;  // Mortar has a slower cooldown (1 second)
+    private long fireCooldown = 500;  // Boat has a faster cooldown than the cannon (half a second)
     private boolean hasFiredOnce = false;  // Flag to check if the mortar has fired once
     private int entranceX; // Entrance tile X-coordinate
     private int entranceY; // Entrance tile Y-coordinate
@@ -19,7 +19,7 @@ public class Boat extends TowerProperties implements TowerModelI {
         this.xLoc = xLoc;
         this.yLoc = yLoc;
         this.lastFiredTime = System.currentTimeMillis();  // Initialize the last fired time to now
-        this.setDamage(20);
+        this.setDamage(50);
         this.entranceX = entranceX;
         this.entranceY = entranceY;
     }

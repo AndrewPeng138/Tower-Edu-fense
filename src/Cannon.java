@@ -9,7 +9,7 @@ public class Cannon extends TowerProperties implements TowerModelI {
     private int xLoc;
     private int yLoc;
     private long lastFiredTime;  // Keep track of the last time the cannon fired
-    private long fireCooldown = 500;  // 1000 ms (1 second) cooldown between shots
+    private long fireCooldown = 1000;  // 1000 ms (1 second) cooldown between shots
     private boolean hasFiredOnce = false;  // Flag to check if the cannon has fired once
     private int entranceX; // Entrance tile X-coordinate
     private int entranceY; // Entrance tile Y-coordinate
@@ -20,7 +20,7 @@ public class Cannon extends TowerProperties implements TowerModelI {
         this.xLoc = xLoc;
         this.yLoc = yLoc;
         this.lastFiredTime = System.currentTimeMillis();  // Initialize the last fired time to now
-        this.setDamage(20);
+        this.setDamage(25);
         this.entranceX = entranceX;
         this.entranceY = entranceY;
     }

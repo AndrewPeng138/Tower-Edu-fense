@@ -9,7 +9,7 @@ public class Mortar extends TowerProperties implements TowerModelI {
     private int xLoc;
     private int yLoc;
     private long lastFiredTime;  // Keep track of the last time the mortar fired
-    private long fireCooldown = 1000;  // Mortar has a slower cooldown (1 second)
+    private long fireCooldown = 500;  // 500 ms (half a second) cooldown between shots
     private boolean hasFiredOnce = false;  // Flag to check if the mortar has fired once
     private int entranceX; // Entrance tile X-coordinate
     private int entranceY; // Entrance tile Y-coordinate

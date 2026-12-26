@@ -25,6 +25,8 @@ public class GameView extends JPanel {
     private JLabel moneyLabel;  // Label to display the user's points/money
     private JLabel healthLabel;  // Label to display the user's remaining health
     private JLabel waveLabel;  // Label to display the current wave
+    private JLabel waveCountdownLabel;  // Label to display the time left before the next wave
+    private JButton startWaveButton;  // Button to start the next wave early
     private String currentQuestion;
 
     private Timer coolDownTimer;
@@ -269,6 +271,24 @@ public class GameView extends JPanel {
         waveLabel.setForeground(Color.WHITE);
         waveLabel.setFont(new Font("Arial", Font.BOLD, 24));
         add(waveLabel);
+
+        // Wave countdown label
+        waveCountdownLabel = new JLabel("");
+        waveCountdownLabel.setBounds(1120, 590, 250, 40);
+        waveCountdownLabel.setForeground(Color.WHITE);
+        waveCountdownLabel.setFont(new Font("Arial", Font.BOLD, 20));
+        add(waveCountdownLabel);
+
+        // Start wave button, only shown during the countdown
+        startWaveButton = new JButton("Start Now");
+        startWaveButton.setBounds(1120, 635, 200, 60);
+        startWaveButton.setFocusable(false);  // Keep the cursor in the answer field
+        startWaveButton.setVisible(false);
+        startWaveButton.addActionListener(e -> {
+            updatePoints(waveCountdown * EARLY_WAVE_BONUS);  // Reward the player for each second skipped
+            startNextWave();
+        });
+        add(startWaveButton);
 
         // Create tower buttons
         createTowerButtons();
@@ -617,15 +637,48 @@ public class GameView extends JPanel {
     private static final int TOTAL_WAVES = 20;
     private int currentWave = 1;
     private  ArrayList<EnemyModel> waveList = new ArrayList<EnemyModel>();
-    private Wave incomingWave;
+    private static final int WAVE_DELAY = 10;  // Seconds before each wave starts
+    private static final int EARLY_WAVE_BONUS = 50;  // Money for each second skipped with the start wave button
+    private int waveCountdown;
 
-    private void setFirstWave(){
+    // Method to count down to the next wave, the player can start it early but never delay it
+    private void startWaveCountdown() {
+        waveCountdown = WAVE_DELAY;
+        updateWaveCountdown();
+        startWaveButton.setVisible(true);
+
+        nextWaveTimer = new Timer(1000, e -> {
+            waveCountdown--;
+            if (waveCountdown > 0) {
+                updateWaveCountdown();
+            } else {
+                startNextWave();
+            }
+        });
+        nextWaveTimer.start();
+    }
+
+    // Method to update the countdown label and the bonus on the start wave button
+    private void updateWaveCountdown() {
+        waveCountdownLabel.setText("Wave " + currentWave + " in " + waveCountdown + "...");
+        startWaveButton.setText("Start Now (+$" + waveCountdown * EARLY_WAVE_BONUS + ")");
+    }
+
+    // Method to end the countdown and start the next wave
+    private void startNextWave() {
+        nextWaveTimer.stop();
+        waveCountdownLabel.setText("");
+        startWaveButton.setVisible(false);
+
+        System.out.println("Next wave starting!");
         int entranceRow = mapModel.getEntranceRow() * mapPanel.getWidth() / mapPanel.locations[0].length;
         int entranceCol = mapModel.getEntranceCol() * mapPanel.getHeight() / mapPanel.locations.length;
-        incomingWave = new Wave(currentWave, mapModel, entranceRow, entranceCol);
-        waveList = incomingWave.getWave();
+        Wave nextWave = new Wave(currentWave, mapModel, entranceRow, entranceCol);
+        waveList = nextWave.getWave();
+        spawnEnemies();
     }
-    // Method to spawn enemies at the start of the game
+
+    // Method to spawn the enemies of the current wave
     private void spawnEnemies() {
         int entranceRow = mapModel.getEntranceRow() * mapPanel.getWidth() / mapPanel.locations[0].length;
         int entranceCol = mapModel.getEntranceCol() * mapPanel.getHeight() / mapPanel.locations.length;
@@ -649,17 +702,9 @@ public class GameView extends JPanel {
                     System.out.println("Wave " + currentWave + " finished");
                     currentWave++;
 
-                    // Trigger a 10-second delay before the next wave starts
+                    // Start the countdown to the next wave
                     if (currentWave <= TOTAL_WAVES) {
-                        nextWaveTimer = new Timer(10000, event -> {
-                            // Show wave notification and start the next wave after the 10-second delay
-                            System.out.println("Next wave starting!");
-                            Wave nextWave = new Wave(currentWave, mapModel, entranceRow, entranceCol);
-                            waveList = nextWave.getWave();
-                            spawnEnemies();  // Start the next wave
-                        });
-                        nextWaveTimer.setRepeats(false);
-                        nextWaveTimer.start();
+                        startWaveCountdown();
                     }
                 }
             }
@@ -672,9 +717,8 @@ public class GameView extends JPanel {
     // Start the game loop timer for continuous updates
     public void startGameLoop() {
         System.out.println("Game loop starting...");
-        setFirstWave();
-        // Call the method to spawn enemies once the game starts
-        spawnEnemies();
+        // Give the player time to place a tower before the first wave
+        startWaveCountdown();
 
         gameLoopTimer = new Timer(100, e -> updateGame());  // run every 100ms, i.e. 10 times per second
         gameLoopTimer.setInitialDelay(500);
@@ -842,10 +886,12 @@ public class GameView extends JPanel {
     // Method to stop the enemies and waves once the game is won, lost, or left
     private void endGame() {
         gameOver = true;
-        enemySpawnTimer.stop();
         gameLoopTimer.stop();
-        if (nextWaveTimer != null) {
-            nextWaveTimer.stop();
+        nextWaveTimer.stop();
+        startWaveButton.setVisible(false);
+        waveCountdownLabel.setText("");
+        if (enemySpawnTimer != null) {
+            enemySpawnTimer.stop();
         }
     }
 
