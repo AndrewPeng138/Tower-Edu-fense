@@ -9,7 +9,7 @@ public class Boat extends TowerProperties implements TowerModelI {
     private int xLoc;
     private int yLoc;
     private long lastFiredTime;  // Keep track of the last time the mortar fired
-    private long fireCooldown = 1000;  // Mortar has a slower cooldown (1 second)
+    private long fireCooldown = 500;  // Boat has a faster cooldown than the cannon (half a second)
     private boolean hasFiredOnce = false;  // Flag to check if the mortar has fired once
     private int entranceX; // Entrance tile X-coordinate
     private int entranceY; // Entrance tile Y-coordinate
@@ -19,7 +19,7 @@ public class Boat extends TowerProperties implements TowerModelI {
         this.xLoc = xLoc;
         this.yLoc = yLoc;
         this.lastFiredTime = System.currentTimeMillis();  // Initialize the last fired time to now
-        this.setDamage(20);
+        this.setDamage(50);
         this.entranceX = entranceX;
         this.entranceY = entranceY;
     }
@@ -36,7 +36,7 @@ public class Boat extends TowerProperties implements TowerModelI {
             // Find the closest enemy to the tower
             for (EnemyModel enemy : enemies) {
                 if (enemy.getHealth() > 0) {  // Only target active enemies
-                    double distance = Math.sqrt(Math.pow(enemy.getCurrentCol() - xLoc, 2) + Math.pow(enemy.getCurrentRow() - yLoc, 2));
+                    double distance = Math.sqrt(Math.pow(enemy.getPixelX() - xLoc, 2) + Math.pow(enemy.getPixelY() - yLoc, 2));
                     if (distance < closestDistance) {
                         closestDistance = distance;
                         closestEnemy = enemy;
@@ -103,7 +103,7 @@ public class Boat extends TowerProperties implements TowerModelI {
      */
     private boolean isOffScreen(Projectile projectile) {
         return projectile.getCurrentX() < 0 || projectile.getCurrentX() > 800 ||  // Adjust screen width
-                projectile.getCurrentY() < 0 || projectile.getCurrentY() > 600;   // Adjust screen height
+                projectile.getCurrentY() < 0 || projectile.getCurrentY() > 750;   // Adjust screen height
     }
 
     public int getxLoc() {

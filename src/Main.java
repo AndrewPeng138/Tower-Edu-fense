@@ -1,3 +1,4 @@
+import java.sql.SQLException;
 import java.util.Scanner;
 import javax.swing.*;
 
@@ -17,6 +18,14 @@ public class Main {
     public static void main(String[] args) {
         // Create a Scanner object (currently not used in this version of the application)
         Scanner scanner = new Scanner(System.in);
+
+        // Create the question database on first launch, and stop here if it can't be used
+        try {
+            Database.getConnection().close();
+        } catch (SQLException e) {
+            Database.showErrorAndExit(e);
+            return;
+        }
 
         // Schedule the creation and showing of the WelcomeScreenView on the Event Dispatch Thread
         SwingUtilities.invokeLater(() -> new WelcomeScreenView());

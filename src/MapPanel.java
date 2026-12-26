@@ -119,6 +119,11 @@ public class MapPanel extends JPanel {
             throw new IllegalArgumentException("Boats Towers can only be placed in the water.");
                 }
 
+            // Only one tower fits on a tile
+            if (placedTowers[row][col] != null) {
+                throw new IllegalArgumentException("There is already a tower on this tile.");
+            }
+
             // Place the tower on the map using GameView's method
             System.out.println("Calling gameView.placeTowerOnTile...");
             gameView.placeTowerOnTile(row, col);

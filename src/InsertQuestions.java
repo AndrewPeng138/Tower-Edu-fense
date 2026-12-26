@@ -1,5 +1,4 @@
 import java.sql.Connection;
-import java.sql.DriverManager;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -14,74 +13,45 @@ import java.io.IOException;
  */
 public class InsertQuestions {
 
-    /** The database connection object. */
-    static Connection conn = null;
-
-    /** The prepared statement for executing SQL queries. */
-    static PreparedStatement statement = null;
-
     /**
-     * The main method that serves as the entry point for the application. It connects to the
-     * database, inserts categories, and reads question data from text files to insert into the database.
+     * Adds any questions from the text files that are not in the database yet.
+     * The game loads the questions by itself on first launch, so this is only needed after
+     * adding new lines to the text files. It is safe to run more than once.
      *
      * @param args Command-line arguments (not used in this application).
      */
     public static void main(String[] args) {
-        try {
-            // Make a connection to the database
-            makeDBConnection();
-
-            // Define relative path
-            String relativePath = "../team_boza/";
-
-            // Insert categories
-            insertCategories();
-
-            // Insert data from the text files (linking questions to categories)
-            insertDataFromFile(relativePath + "questions/MathTimesTables.txt", getCategoryId("Math"));
-            insertDataFromFile(relativePath + "questions/GeographyStateCap.txt", getCategoryId("Geography"));
-            insertDataFromFile(relativePath + "questions/ChemistryPeriodicTable.txt", getCategoryId("Chemistry"));
-
-            // Close the statement and connection after insertion
-            statement.close();
-            conn.close();
-        } catch (SQLException e) {
+        try (Connection conn = Database.getConnection()) {
+            conn.setAutoCommit(false);
+            insertAllQuestions(conn);
+            conn.commit();
+        } catch (SQLException | IOException e) {
             e.printStackTrace();
         }
     }
 
     /**
-     * Establishes a connection to the MySQL database using the JDBC driver.
+     * Inserts the categories and the questions from all the text files.
+     *
+     * @param conn The database connection to use.
+     * @throws SQLException If a database access error occurs.
+     * @throws IOException If a question file is missing, unreadable or has no questions in it.
      */
-    public static void makeDBConnection() {
-        try {
-            // Load the MySQL JDBC driver
-            Class.forName("com.mysql.cj.jdbc.Driver");
-        } catch (ClassNotFoundException e) {
-            e.printStackTrace();
-            return;
-        }
-
-        try {
-            // Establish the database connection (modify the connection string with your database details)
-            conn = DriverManager.getConnection("jdbc:mysql://localhost:1521/OwenDB?user=o_mcgann&password=Changeme_00");
-            if (conn != null) {
-                System.out.println("Database connection successful");
-            } else {
-                System.out.println("Database connection failed");
-            }
-        } catch (SQLException e) {
-            e.printStackTrace();
-        }
+    public static void insertAllQuestions(Connection conn) throws SQLException, IOException {
+        insertCategories(conn);
+        insertDataFromFile(conn, "questions/MathTimesTables.txt", getCategoryId(conn, "Math"));
+        insertDataFromFile(conn, "questions/GeographyStateCap.txt", getCategoryId(conn, "Geography"));
+        insertDataFromFile(conn, "questions/ChemistryPeriodicTable.txt", getCategoryId(conn, "Chemistry"));
     }
 
     /**
      * Inserts predefined categories such as Math, Geography, and Chemistry into the Categories table.
      * Checks if the category already exists before inserting it.
      *
+     * @param conn The database connection to use.
      * @throws SQLException If a database access error occurs.
      */
-    public static void insertCategories() throws SQLException {
+    public static void insertCategories(Connection conn) throws SQLException {
         String checkCategoryQuery = "SELECT COUNT(*) FROM Categories WHERE name = ?";
         String insertCategoryQuery = "INSERT INTO Categories (name) VALUES (?)";
 
@@ -112,11 +82,12 @@ public class InsertQuestions {
     /**
      * Retrieves the category ID from the Categories table based on the category name.
      *
+     * @param conn The database connection to use.
      * @param categoryName The name of the category.
      * @return The ID of the category.
      * @throws SQLException If a database access error occurs or if the category is not found.
      */
-    public static int getCategoryId(String categoryName) throws SQLException {
+    public static int getCategoryId(Connection conn, String categoryName) throws SQLException {
         String query = "SELECT id FROM Categories WHERE name = ?";
         PreparedStatement ps = conn.prepareStatement(query);
         ps.setString(1, categoryName);
@@ -130,47 +101,54 @@ public class InsertQuestions {
 
     /**
      * Reads questions and answers from a text file and inserts them into the Questions and Answers tables.
-     * The file should contain data in the format: question | correct answer.
+     * Each line should be in the format: category|question|correct answer.
+     * Questions that are already in the database are skipped.
      *
+     * @param conn         The database connection to use.
      * @param relativePath The path to the text file containing the questions and answers.
      * @param categoryId   The ID of the category to link the questions to.
+     * @throws SQLException If a database access error occurs.
+     * @throws IOException If the file is missing, unreadable or has no questions in it.
      */
-    public static void insertDataFromFile(String relativePath, int categoryId) {
-        try (BufferedReader br = new BufferedReader(new FileReader(relativePath))) {
-            String line;
-            String insertQuestionQuery = "INSERT INTO Questions (question, category_id) VALUES (?, ?)";
-            String insertAnswerQuery = "INSERT INTO Answers (question_id, answer, is_correct) VALUES (?, ?, ?)";
-            statement = conn.prepareStatement(insertQuestionQuery);
+    public static void insertDataFromFile(Connection conn, String relativePath, int categoryId)
+            throws SQLException, IOException {
+        // The UNIQUE rule on Questions makes OR IGNORE skip questions that were already added
+        String insertQuestionQuery = "INSERT OR IGNORE INTO Questions (question, category_id) VALUES (?, ?)";
+        String insertAnswerQuery = "INSERT INTO Answers (question_id, answer, is_correct) VALUES (?, ?, ?)";
+        int found = 0;
+        int added = 0;
+
+        try (BufferedReader br = new BufferedReader(new FileReader(relativePath));
+             PreparedStatement questionStmt = conn.prepareStatement(insertQuestionQuery, PreparedStatement.RETURN_GENERATED_KEYS);
+             PreparedStatement answerStmt = conn.prepareStatement(insertAnswerQuery)) {
 
             // Read each line from the file and insert into the database
+            String line;
             while ((line = br.readLine()) != null) {
                 String[] parts = line.split("\\|");
                 if (parts.length == 3) {
-                    String question = parts[1];
-                    String correctAnswer = parts[2];
+                    found++;
+                    questionStmt.setString(1, parts[1]);
+                    questionStmt.setInt(2, categoryId);
 
-                    // Insert the question and get the generated question ID
-                    statement = conn.prepareStatement(insertQuestionQuery, PreparedStatement.RETURN_GENERATED_KEYS);
-                    statement.setString(1, question);
-                    statement.setInt(2, categoryId);
-                    statement.executeUpdate();
-
-                    ResultSet rs = statement.getGeneratedKeys();
-                    if (rs.next()) {
-                        int questionId = rs.getInt(1);
-
-                        // Insert the correct answer
-                        statement = conn.prepareStatement(insertAnswerQuery);
-                        statement.setInt(1, questionId);
-                        statement.setString(2, correctAnswer);
-                        statement.setBoolean(3, true);  // Mark the answer as correct
-                        statement.executeUpdate();
+                    if (questionStmt.executeUpdate() == 1) {
+                        added++;
+                        ResultSet rs = questionStmt.getGeneratedKeys();
+                        rs.next();
+                        answerStmt.setInt(1, rs.getInt(1));
+                        answerStmt.setString(2, parts[2]);
+                        answerStmt.setBoolean(3, true);  // Mark the answer as correct
+                        answerStmt.executeUpdate();
                     }
+                } else if (!line.isBlank()) {
+                    System.err.println("Skipped a line in " + relativePath + " that isn't category|question|answer: " + line);
                 }
             }
-            System.out.println("Data from " + relativePath + " inserted successfully!");
-        } catch (IOException | SQLException e) {
-            e.printStackTrace();
         }
+
+        if (found == 0) {
+            throw new IOException("No questions found in " + relativePath);
+        }
+        System.out.println(relativePath + ": added " + added + " of " + found + " questions");
     }
 }

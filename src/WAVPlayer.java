@@ -5,6 +5,7 @@ import java.io.IOException;
 public class WAVPlayer {
 
     private File audioFile;
+    private Clip currentClip;  // The most recently started clip, so it can be stopped
     private FloatControl volumeControl;
     private float volume = 1.0f;  // Default volume to full
 
@@ -32,6 +33,7 @@ public class WAVPlayer {
 
             // Play the clip
             audioClip.start();
+            currentClip = audioClip;
 
             // Close the clip after it finishes playing
             audioClip.addLineListener(event -> {
@@ -45,10 +47,11 @@ public class WAVPlayer {
         }
     }
 
-    // Method to stop the WAV file (if needed)
+    // Method to stop the WAV file if it is still playing
     public void stop() {
-        // Since we're creating a new clip each time, stopping isn't needed in this case.
-        // Each clip will stop itself after playing, but you could implement stopping all sounds if needed.
+        if (currentClip != null) {
+            currentClip.stop();  // The clip closes itself once it stops
+        }
     }
 
     // Method to set the volume (input is a value between 0.0 and 1.0)
