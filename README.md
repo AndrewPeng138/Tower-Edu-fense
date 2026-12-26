@@ -51,13 +51,6 @@ Open the `Tower-Edu-fense` folder, wait for the Maven project to finish loading,
 * VS Code needs the "Extension Pack for Java" extension.
 * IntelliJ works as it is. If it asks for an SDK, choose Java 21 or newer.
 
-### Questions and saved answers
-The first launch creates a file called `tower_edufense.db` in the project folder and fills it with the questions from the `questions` folder. Your answers are saved there too, and only on your computer.
-* To start fresh, or to pick up edited questions, delete `tower_edufense.db` and run the game again. This also deletes your saved answers.
-* If you only added new questions, run `src/InsertQuestions.java` instead to keep your saved answers.
-
-### Running the tests
-* Windows: `.\mvnw.cmd test`
-* Mac or Linux: `sh mvnw test`
-
-The tests open some game windows and play music for a moment.
+### Good to know
+* The game saves its questions and your answers in `tower_edufense.db`, only on your computer. If you change the files in `questions`, delete it and run the game again. This also clears your saved answers.
+* To run the tests, use `.\mvnw.cmd test` on Windows or `sh mvnw test` on Mac or Linux.
